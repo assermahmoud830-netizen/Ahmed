@@ -1,0 +1,325 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>أحمد بيه — شطرنج الشبكة المحلية</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/chess.js/0.10.3/chess.min.js"></script>
+    <script src="/socket.io/socket.io.js"></script>
+    <style>
+        :root {
+            --bg-gradient: radial-gradient(circle at top, #1b2232 0%, #0d1017 100%);
+            --panel-bg: rgba(24, 31, 46, 0.88);
+            --panel-border: rgba(212, 175, 55, 0.28);
+            --gold: #e5c158;
+            --gold-dim: #9e7b28;
+            --last-move-sq: rgba(229, 193, 88, 0.35);
+            --white-piece: #fffdf7;
+            --black-piece: #0f172a;
+        }
+
+        * { box-sizing: border-box; }
+
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background: var(--bg-gradient);
+            color: #f1f5f9;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            min-height: 100vh;
+            margin: 0;
+            padding: 16px;
+        }
+
+        .top-brand-bar {
+            width: 100%;
+            max-width: 620px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 10px;
+            padding: 8px 16px;
+            border-radius: 12px;
+            background: rgba(19, 25, 38, 0.85);
+            border: 1px solid rgba(229, 193, 88, 0.25);
+            box-shadow: 0 6px 18px rgba(0, 0, 0, 0.35);
+        }
+
+        .site-brand {
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
+            font-size: 18px;
+            font-weight: 800;
+            color: var(--gold);
+            text-decoration: none;
+        }
+
+        .site-brand-badge {
+            font-size: 12px;
+            font-weight: 700;
+            color: #0b0f19;
+            background: linear-gradient(135deg, #f3d678, #c89d2c);
+            padding: 2px 8px;
+            border-radius: 999px;
+        }
+
+        #role-badge {
+            font-size: 13px;
+            font-weight: bold;
+            padding: 4px 10px;
+            border-radius: 8px;
+            background: rgba(56, 189, 248, 0.16);
+            color: #7dd3fc;
+            border: 1px solid rgba(56, 189, 248, 0.35);
+        }
+
+        .header h1 {
+            margin: 0 0 10px;
+            font-size: 24px;
+            background: linear-gradient(90deg, #f3d678, #d4af37, #f7e49c);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+        }
+
+        .controls {
+            background: var(--panel-bg);
+            border: 1px solid var(--panel-border);
+            padding: 10px 16px;
+            border-radius: 12px;
+            display: flex;
+            gap: 12px;
+            align-items: center;
+            margin-bottom: 12px;
+        }
+
+        button {
+            padding: 8px 16px;
+            font-size: 14px;
+            border-radius: 8px;
+            border: none;
+            cursor: pointer;
+            font-weight: bold;
+            background: linear-gradient(135deg, #e5c158, #b68d26);
+            color: #0b0f19;
+        }
+
+        #status {
+            margin-bottom: 14px;
+            font-size: 17px;
+            font-weight: bold;
+            padding: 6px 18px;
+            border-radius: 999px;
+            background: rgba(30, 41, 59, 0.85);
+            color: var(--gold);
+        }
+
+        .board-frame {
+            padding: 12px;
+            border-radius: 16px;
+            background: linear-gradient(145deg, #273247, #141a26);
+            border: 2px solid var(--gold-dim);
+            box-shadow: 0 22px 50px rgba(0, 0, 0, 0.7);
+        }
+
+        .board {
+            display: grid;
+            grid-template-columns: repeat(8, 62px);
+            grid-template-rows: repeat(8, 62px);
+            border-radius: 8px;
+            overflow: hidden;
+            user-select: none;
+        }
+
+        .square {
+            width: 62px;
+            height: 62px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 44px;
+            cursor: pointer;
+            position: relative;
+        }
+
+        .light { background: linear-gradient(145deg, #f2e8d5, #dfd0b4); }
+        .dark { background: linear-gradient(145deg, #324457, #22303e); }
+        .last-move { background: var(--last-move-sq) !important; box-shadow: inset 0 0 0 2px rgba(229, 193, 88, 0.65); }
+        .selected { background: linear-gradient(145deg, #38bdf8, #0284c7) !important; }
+        .highlight::after {
+            content: '';
+            width: 18px;
+            height: 18px;
+            background: radial-gradient(circle, rgba(229, 193, 88, 0.95) 0%, rgba(182, 141, 38, 0.85) 100%);
+            border-radius: 50%;
+            position: absolute;
+        }
+        .capture-highlight { box-shadow: inset 0 0 0 4px #f43f5e; }
+
+        .piece-w { color: var(--white-piece); text-shadow: 0 2px 0 #475569, 0 4px 10px rgba(0, 0, 0, 0.65); }
+        .piece-b { color: var(--black-piece); text-shadow: 0 1px 0 rgba(255, 255, 255, 0.35), 0 3px 8px rgba(0, 0, 0, 0.75); }
+
+        @media (max-width: 560px) {
+            .board { grid-template-columns: repeat(8, 42px); grid-template-rows: repeat(8, 42px); }
+            .square { width: 42px; height: 42px; font-size: 30px; }
+        }
+    </style>
+</head>
+<body>
+    <div class="top-brand-bar">
+        <a href="#" class="site-brand">
+            <span>أحمد بيه</span>
+            <span class="site-brand-badge">LAN MULTIPLAYER</span>
+        </a>
+        <span id="role-badge">جاري الاتصال...</span>
+    </div>
+
+    <div class="header">
+        <h1>شطرنج ملكي — لعب عبر الشبكة</h1>
+    </div>
+
+    <div class="controls">
+        <button onclick="requestReset()">إعادة المباراة للجميع</button>
+    </div>
+
+    <div id="status">في انتظار اتصال اللاعبين...</div>
+
+    <div class="board-frame">
+        <div id="board" class="board"></div>
+    </div>
+
+<script>
+    const socket = io();
+    const game = new Chess();
+    const boardElement = document.getElementById('board');
+    const statusElement = document.getElementById('status');
+    const roleBadge = document.getElementById('role-badge');
+
+    let myColor = null; // 'w', 'b', or 'spectator'
+    let playersReady = { white: false, black: false };
+    let selectedSquare = null;
+    let lastMove = null;
+
+    const pieceSymbols = {
+        'p': '♟', 'r': '♜', 'n': '♞', 'b': '♝', 'q': '♛', 'k': '♚',
+        'P': '♙', 'R': '♖', 'N': '♘', 'B': '♗', 'Q': '♕', 'K': '♔'
+    };
+
+    socket.on('role', (role) => {
+        myColor = role;
+        if (role === 'w') roleBadge.textContent = 'أنت: الأبيض';
+        else if (role === 'b') roleBadge.textContent = 'أنت: الأسود';
+        else roleBadge.textContent = 'مشاهد';
+        updateStatus();
+    });
+
+    socket.on('players_status', (status) => {
+        playersReady = status;
+        updateStatus();
+    });
+
+    socket.on('move', (moveData) => {
+        const move = game.move(moveData);
+        if (move) {
+            lastMove = move;
+            selectedSquare = null;
+            renderBoard();
+            updateStatus();
+        }
+    });
+
+    socket.on('reset', () => {
+        game.reset();
+        selectedSquare = null;
+        lastMove = null;
+        renderBoard();
+        updateStatus();
+    });
+
+    function requestReset() {
+        socket.emit('reset');
+    }
+
+    function renderBoard() {
+        boardElement.innerHTML = '';
+        const board = game.board();
+        const files = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'];
+        let possibleMoves = selectedSquare ? game.moves({ square: selectedSquare, verbose: true }) : [];
+
+        for (let r = 0; r < 8; r++) {
+            for (let c = 0; c < 8; c++) {
+                const squareName = files[c] + (8 - r);
+                const squareDiv = document.createElement('div');
+                squareDiv.classList.add('square', (r + c) % 2 === 0 ? 'light' : 'dark');
+
+                if (selectedSquare === squareName) squareDiv.classList.add('selected');
+                if (lastMove && (lastMove.from === squareName || lastMove.to === squareName)) {
+                    squareDiv.classList.add('last-move');
+                }
+
+                const moveObj = possibleMoves.find(m => m.to === squareName);
+                if (moveObj) {
+                    squareDiv.classList.add(moveObj.captured ? 'capture-highlight' : 'highlight');
+                }
+
+                const piece = board[r][c];
+                if (piece) {
+                    const span = document.createElement('span');
+                    span.classList.add(piece.color === 'w' ? 'piece-w' : 'piece-b');
+                    const sym = piece.color === 'w' ? piece.type.toUpperCase() : piece.type;
+                    span.textContent = pieceSymbols[sym];
+                    squareDiv.appendChild(span);
+                }
+
+                squareDiv.addEventListener('click', () => handleSquareClick(squareName));
+                boardElement.appendChild(squareDiv);
+            }
+        }
+    }
+
+    function handleSquareClick(square) {
+        if (game.game_over()) return;
+        if (!playersReady.white || !playersReady.black) return;
+        if (myColor !== 'w' && myColor !== 'b') return;
+        if (game.turn() !== myColor) return;
+
+        if (selectedSquare) {
+            const moveObj = { from: selectedSquare, to: square, promotion: 'q' };
+            const move = game.move(moveObj);
+            if (move) {
+                lastMove = move;
+                selectedSquare = null;
+                renderBoard();
+                updateStatus();
+                socket.emit('move', moveObj);
+                return;
+            }
+        }
+
+        const piece = game.get(square);
+        selectedSquare = (piece && piece.color === myColor && selectedSquare !== square) ? square : null;
+        renderBoard();
+    }
+
+    function updateStatus() {
+        if (!playersReady.white || !playersReady.black) {
+            statusElement.textContent = 'في انتظار انضمام اللاعب الثاني على نفس الشبكة...';
+            return;
+        }
+
+        if (game.in_checkmate()) {
+            statusElement.textContent = game.turn() === 'w' ? 'كش مات! الأسود فاز.' : 'كش مات! الأبيض فاز.';
+        } else if (game.in_draw()) {
+            statusElement.textContent = 'تعادل!';
+        } else {
+            let txt = game.turn() === 'w' ? 'دور الأبيض' : 'دور الأسود';
+            if (game.in_check()) txt += ' — كش ملك!';
+            statusElement.textContent = txt;
+        }
+    }
+
+    renderBoard();
+</script>
+</body>
+</html>
